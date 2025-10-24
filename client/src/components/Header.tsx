@@ -1,4 +1,4 @@
-import { Music2 } from "lucide-react";
+import { Music2, Video } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 
@@ -15,7 +15,13 @@ export function Header() {
           </div>
         </Link>
         
-        <nav className="flex items-center gap-4">
+        <nav className="flex items-center gap-2 md:gap-4">
+          <Link href="/gallery">
+            <Button variant="ghost" size="default" data-testid="button-gallery" className="gap-2">
+              <Video className="w-4 h-4" />
+              <span className="hidden sm:inline">Gallery</span>
+            </Button>
+          </Link>
           <Link href="/create">
             <Button variant="default" size="default" data-testid="button-get-started">
               Get Started
