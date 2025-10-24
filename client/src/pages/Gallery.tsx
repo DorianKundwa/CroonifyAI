@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Download, Trash2, Video, Calendar, FileText, Palette, Monitor, Zap } from "lucide-react";
+import { Download, Trash2, Video, Calendar, FileText, Palette, Monitor, Zap, Play } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Video as VideoType } from "@shared/schema";
@@ -18,9 +19,18 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { VideoPlayer } from "@/components/VideoPlayer";
 
 export default function Gallery() {
   const { toast } = useToast();
+  const [previewVideo, setPreviewVideo] = useState<VideoType | null>(null);
 
   // Fetch all videos
   const { data: videos = [], isLoading } = useQuery<VideoType[]>({
@@ -48,6 +58,18 @@ export default function Gallery() {
     },
   });
 
+  const handlePreview = (video: VideoType) => {
+    if (video.status !== 'completed' || !video.videoFilename) {
+      toast({
+        title: "Video not ready",
+        description: "Please wait for the video to finish processing.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setPreviewVideo(video);
+  };
+
   const handleDownload = async (video: VideoType) => {
     if (video.status !== 'completed' || !video.videoFilename) {
       toast({
@@ -71,12 +93,23 @@ export default function Gallery() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      
+      toast({
+        title: "Download started",
+        description: `Downloading ${video.title}.mp4`,
+      });
     } catch (error) {
       toast({
         title: "Download failed",
         description: "Failed to download video file.",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleDownloadFromPreview = () => {
+    if (previewVideo) {
+      handleDownload(previewVideo);
     }
   };
 
