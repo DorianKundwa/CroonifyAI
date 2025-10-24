@@ -45,14 +45,30 @@ function createLyricTimings(lyrics: string, duration: number): LyricTiming[] {
 }
 
 /**
- * Escape text for ffmpeg drawtext filter
+ * Format time for SRT format (HH:MM:SS,mmm)
  */
-function escapeText(text: string): string {
-  return text
-    .replace(/\\/g, '\\\\\\\\')
-    .replace(/'/g, "'\\\\\\\\\\\\''")
-    .replace(/:/g, '\\\\:')
-    .replace(/%/g, '\\\\%');
+function formatSRTTime(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = Math.floor(seconds % 60);
+  const millis = Math.floor((seconds % 1) * 1000);
+  
+  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')},${millis.toString().padStart(3, '0')}`;
+}
+
+/**
+ * Create SRT subtitle file from lyric timings
+ */
+async function createSubtitleFile(timings: LyricTiming[], outputPath: string): Promise<void> {
+  let srtContent = '';
+  
+  timings.forEach((timing, index) => {
+    srtContent += `${index + 1}\n`;
+    srtContent += `${formatSRTTime(timing.startTime)} --> ${formatSRTTime(timing.endTime)}\n`;
+    srtContent += `${timing.text}\n\n`;
+  });
+  
+  await fs.writeFile(outputPath, srtContent, 'utf-8');
 }
 
 /**
@@ -72,29 +88,14 @@ export async function createKaraokeVideo(
     const lyricTimings = createLyricTimings(lyrics, duration);
     console.log(`Created ${lyricTimings.length} lyric segments`);
 
+    // Create subtitle file
+    const subtitlePath = outputPath.replace('.mp4', '.srt');
+    await createSubtitleFile(lyricTimings, subtitlePath);
+    console.log(`Created subtitle file: ${subtitlePath}`);
+
     console.log('Generating video with ffmpeg...');
 
-    // Build drawtext filters for each lyric line
-    const textFilters: string[] = [];
-    
-    lyricTimings.forEach((timing) => {
-      const escapedText = escapeText(timing.text);
-      const startTime = timing.startTime.toFixed(2);
-      const endTime = timing.endTime.toFixed(2);
-      
-      textFilters.push(
-        `drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:` +
-        `text='${escapedText}':` +
-        `fontcolor=white:fontsize=48:` +
-        `x=(w-text_w)/2:y=(h-text_h)/2:` +
-        `shadowcolor=black@0.7:shadowx=2:shadowy=2:` +
-        `enable='between(t,${startTime},${endTime})'`
-      );
-    });
-
-    const allFilters = textFilters.join(',');
-
-    // Generate video with ffmpeg using simple color source
+    // Generate video with ffmpeg using subtitles
     await new Promise<void>((resolve, reject) => {
       ffmpeg()
         // Create purple background
@@ -102,9 +103,9 @@ export async function createKaraokeVideo(
         .inputOptions(['-f', 'lavfi'])
         // Add audio
         .input(audioPath)
-        // Apply text overlays
+        // Apply subtitles with custom styling
         .outputOptions([
-          '-vf', allFilters,
+          '-vf', `subtitles=${subtitlePath}:force_style='FontName=DejaVu Sans,FontSize=48,PrimaryColour=&HFFFFFF,OutlineColour=&H000000,Outline=2,Shadow=1,Alignment=2,MarginV=50'`,
           '-map', '0:v',
           '-map', '1:a',
           '-c:v', 'libx264',
@@ -124,13 +125,25 @@ export async function createKaraokeVideo(
             console.log(`Processing: ${Math.floor(progress.percent)}%`);
           }
         })
-        .on('end', () => {
+        .on('end', async () => {
           console.log('Video generation complete');
+          // Clean up subtitle file
+          try {
+            await fs.unlink(subtitlePath);
+          } catch (err) {
+            console.log('Could not delete subtitle file:', err);
+          }
           resolve();
         })
-        .on('error', (err, stdout, stderr) => {
+        .on('error', async (err, stdout, stderr) => {
           console.error('FFmpeg error:', err.message);
           console.error('FFmpeg stderr:', stderr);
+          // Clean up subtitle file on error
+          try {
+            await fs.unlink(subtitlePath);
+          } catch (unlinkErr) {
+            // Ignore unlink errors
+          }
           reject(err);
         })
         .run();

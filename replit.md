@@ -112,10 +112,11 @@ VideoJob {
 ### Video Generation Process
 1. **Audio Analysis**: Uses FFmpeg to probe audio duration
 2. **Lyrics Timing**: Evenly distributes lyrics lines across audio duration
-3. **Frame Generation**: Creates video using FFmpeg lavfi color filter with gradient background
-4. **Text Overlay**: Applies drawtext filters with timing controls for synchronized lyrics
-5. **Progress Bar**: Animated progress indicator at bottom of video
-6. **Output**: MP4 file with H.264 video and AAC audio codecs
+3. **Subtitle Creation**: Generates SRT subtitle file with timed lyrics (avoids command-line length limits)
+4. **Frame Generation**: Creates video using FFmpeg lavfi color filter with purple background (#6B21A8)
+5. **Text Overlay**: Uses FFmpeg subtitles filter with custom ASS/SSA styling (white text, black outline, centered)
+6. **Cleanup**: Automatically removes temporary subtitle files after processing
+7. **Output**: MP4 file with H.264 video and AAC audio codecs
 
 ### Key Features Implemented
 - ✅ Drag-and-drop file upload for audio (MP3/WAV)
@@ -129,6 +130,12 @@ VideoJob {
 - ✅ Comprehensive error handling with toast notifications
 - ✅ Retry logic for failed operations
 
+## Recent Bug Fixes
+- **Oct 24, 2025**: Fixed FFmpeg command-line length limit issue
+  - Switched from inline drawtext filters to SRT subtitle files
+  - Now supports songs with unlimited number of lyric lines
+  - Resolves "Error opening output file: Invalid argument" error
+
 ## Next Steps (Future Enhancements)
 1. Add customization options (fonts, colors, backgrounds)
 2. Support for multiple text animation styles
@@ -136,3 +143,4 @@ VideoJob {
 4. Video resolution selection
 5. User accounts and video gallery
 6. Share functionality (social media integration)
+7. Manual lyric timing editor for precise synchronization
