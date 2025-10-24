@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Save } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { AudioUpload } from "@/components/AudioUpload";
@@ -18,6 +21,8 @@ import type { VideoJob, VideoStyle, VideoQuality } from "@shared/schema";
 export default function Create() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [lyrics, setLyrics] = useState("");
+  const [saveToGallery, setSaveToGallery] = useState(false);
+  const [title, setTitle] = useState("");
   const [style, setStyle] = useState<VideoStyle>({
     backgroundColor: '#6B21A8',
     textColor: '#FFFFFF',
@@ -38,13 +43,22 @@ export default function Create() {
         throw new Error("Audio file and lyrics are required");
       }
 
+      if (saveToGallery && !title.trim()) {
+        throw new Error("Title is required when saving to gallery");
+      }
+
       const formData = new FormData();
       formData.append("audio", audioFile);
       formData.append("lyrics", lyrics);
       formData.append("style", JSON.stringify(style));
       formData.append("quality", JSON.stringify(quality));
+      
+      if (saveToGallery) {
+        formData.append("title", title.trim());
+      }
 
-      const response = await fetch("/api/jobs", {
+      const endpoint = saveToGallery ? "/api/videos" : "/api/jobs";
+      const response = await fetch(endpoint, {
         method: "POST",
         body: formData,
       });
@@ -56,12 +70,20 @@ export default function Create() {
 
       return response.json();
     },
-    onSuccess: (data: VideoJob) => {
-      setJobId(data.id);
-      toast({
-        title: "Job created!",
-        description: "Your karaoke video is being generated.",
-      });
+    onSuccess: (data: any) => {
+      if (saveToGallery) {
+        toast({
+          title: "Saved to gallery!",
+          description: "Your video is being generated and will appear in your gallery.",
+        });
+        window.location.href = "/gallery";
+      } else {
+        setJobId(data.id);
+        toast({
+          title: "Job created!",
+          description: "Your karaoke video is being generated.",
+        });
+      }
     },
     onError: (error: Error) => {
       toast({
@@ -192,11 +214,46 @@ export default function Create() {
                 <QualityCustomization quality={quality} onQualityChange={setQuality} />
               </div>
 
+              <div className="space-y-4">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="save-to-gallery"
+                    checked={saveToGallery}
+                    onCheckedChange={(checked) => setSaveToGallery(checked === true)}
+                    data-testid="checkbox-save-to-gallery"
+                  />
+                  <Label htmlFor="save-to-gallery" className="text-sm font-medium cursor-pointer">
+                    <div className="flex items-center gap-2">
+                      <Save className="w-4 h-4" />
+                      Save to Gallery
+                    </div>
+                    <p className="text-xs text-muted-foreground font-normal mt-1">
+                      Keep this video in your gallery for future access
+                    </p>
+                  </Label>
+                </div>
+
+                {saveToGallery && (
+                  <div className="space-y-2">
+                    <Label htmlFor="video-title">Video Title *</Label>
+                    <Input
+                      id="video-title"
+                      type="text"
+                      placeholder="e.g., My Awesome Karaoke Song"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      data-testid="input-video-title"
+                      required={saveToGallery}
+                    />
+                  </div>
+                )}
+              </div>
+
               <div className="flex justify-end">
                 <Button
                   size="lg"
                   onClick={handleSubmit}
-                  disabled={!canSubmit}
+                  disabled={!canSubmit || (saveToGallery && !title.trim())}
                   className="px-8"
                   data-testid="button-generate"
                 >
@@ -204,6 +261,11 @@ export default function Create() {
                     <>
                       <Loader2 className="w-5 h-5 mr-2 animate-spin" />
                       Creating...
+                    </>
+                  ) : saveToGallery ? (
+                    <>
+                      <Save className="w-5 h-5 mr-2" />
+                      Save & Generate Video
                     </>
                   ) : (
                     <>
