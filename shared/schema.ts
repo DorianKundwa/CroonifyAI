@@ -95,8 +95,7 @@ export const videos = pgTable("videos", {
   progress: integer("progress").notNull().default(0),
   errorMessage: text("error_message"),
   
-  // Future features
-  backgroundImageFilename: varchar("background_image_filename", { length: 255 }),
+  // Background music (appended at end of video)
   backgroundMusicFilename: varchar("background_music_filename", { length: 255 }),
   
   // Timestamps

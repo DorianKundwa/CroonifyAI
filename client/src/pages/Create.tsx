@@ -12,6 +12,7 @@ import { AudioUpload } from "@/components/AudioUpload";
 import { LyricsInput } from "@/components/LyricsInput";
 import { StyleCustomization } from "@/components/StyleCustomization";
 import { QualityCustomization } from "@/components/QualityCustomization";
+import { BackgroundMusicUpload } from "@/components/BackgroundMusicUpload";
 import { ProgressIndicator } from "@/components/ProgressIndicator";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { useToast } from "@/hooks/use-toast";
@@ -20,6 +21,7 @@ import type { VideoJob, VideoStyle, VideoQuality } from "@shared/schema";
 
 export default function Create() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [backgroundMusic, setBackgroundMusic] = useState<File | null>(null);
   const [lyrics, setLyrics] = useState("");
   const [saveToGallery, setSaveToGallery] = useState(false);
   const [title, setTitle] = useState("");
@@ -52,6 +54,10 @@ export default function Create() {
       formData.append("lyrics", lyrics);
       formData.append("style", JSON.stringify(style));
       formData.append("quality", JSON.stringify(quality));
+      
+      if (backgroundMusic) {
+        formData.append("backgroundMusic", backgroundMusic);
+      }
       
       if (saveToGallery) {
         formData.append("title", title.trim());
@@ -147,8 +153,11 @@ export default function Create() {
 
   const handleCreateAnother = () => {
     setAudioFile(null);
+    setBackgroundMusic(null);
     setLyrics("");
     setJobId(null);
+    setSaveToGallery(false);
+    setTitle("");
     setStyle({
       backgroundColor: '#6B21A8',
       textColor: '#FFFFFF',
@@ -213,6 +222,12 @@ export default function Create() {
                 <StyleCustomization style={style} onStyleChange={setStyle} />
                 <QualityCustomization quality={quality} onQualityChange={setQuality} />
               </div>
+
+              <BackgroundMusicUpload
+                onFileSelect={setBackgroundMusic}
+                selectedFile={backgroundMusic}
+                onClear={() => setBackgroundMusic(null)}
+              />
 
               <div className="space-y-4">
                 <div className="flex items-center space-x-2">

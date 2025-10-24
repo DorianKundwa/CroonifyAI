@@ -186,7 +186,8 @@ export async function createKaraokeVideo(
   quality?: {
     resolution?: string;
     quality?: string;
-  }
+  },
+  backgroundMusicPath?: string
 ): Promise<boolean> {
   // Default style values with validation fallbacks
   const backgroundColor = (style?.backgroundColor && /^#[0-9A-Fa-f]{6}$/.test(style.backgroundColor)) 
@@ -259,42 +260,36 @@ export async function createKaraokeVideo(
 
     console.log('Generating video with ffmpeg...');
 
+    // Generate the karaoke video first
+    const tempVideoPath = backgroundMusicPath ? outputPath.replace('.mp4', '_temp.mp4') : outputPath;
+
     // Generate video with ffmpeg using subtitles
     await new Promise<void>((resolve, reject) => {
-      ffmpeg()
-        // Create background with custom color and resolution
+      console.log(`Using background color: ${backgroundColor}`);
+      const command = ffmpeg()
         .input(`color=c=${backgroundColor}:s=${videoDimensions}:d=${duration}`)
         .inputOptions(['-f', 'lavfi'])
-        // Add audio
-        .input(audioPath)
-        // Apply subtitles (ASS files don't need force_style since styling is embedded)
-        .outputOptions(useASS 
-          ? [
-              '-vf', `subtitles=${subtitlePath}`,
-              '-map', '0:v',
-              '-map', '1:a',
-              '-c:v', 'libx264',
-              '-preset', ffmpegPreset,
-              '-pix_fmt', 'yuv420p',
-              '-c:a', 'aac',
-              '-b:a', '192k',
-              '-shortest',
-              '-movflags', '+faststart'
-            ]
-          : [
-              '-vf', `subtitles=${subtitlePath}:force_style=FontName=${ffmpegFontName}\\,FontSize=${fontSize}\\,PrimaryColour=\\&H${primaryColor}\\,OutlineColour=\\&H000000\\,Outline=2\\,Shadow=1\\,Alignment=2\\,MarginV=50`,
-              '-map', '0:v',
-              '-map', '1:a',
-              '-c:v', 'libx264',
-              '-preset', ffmpegPreset,
-              '-pix_fmt', 'yuv420p',
-              '-c:a', 'aac',
-              '-b:a', '192k',
-              '-shortest',
-              '-movflags', '+faststart'
-            ]
-        )
-        .output(outputPath)
+        .input(audioPath);
+      
+      // Apply subtitle filter based on animation style
+      const videoFilter = useASS
+        ? `subtitles=${subtitlePath}`
+        : `subtitles=${subtitlePath}:force_style='FontName=${ffmpegFontName},FontSize=${fontSize},PrimaryColour=&H${primaryColor},OutlineColour=&H000000,Outline=2,Shadow=1,Alignment=2,MarginV=50'`;
+      
+      command
+        .outputOptions([
+          '-vf', videoFilter,
+          '-map', '0:v',
+          '-map', '1:a',
+          '-c:v', 'libx264',
+          '-preset', ffmpegPreset,
+          '-pix_fmt', 'yuv420p',
+          '-c:a', 'aac',
+          '-b:a', '192k',
+          '-shortest',
+          '-movflags', '+faststart'
+        ])
+        .output(tempVideoPath)
         .on('start', (cmd) => {
           console.log('FFmpeg command:', cmd);
         })
@@ -303,29 +298,97 @@ export async function createKaraokeVideo(
             console.log(`Processing: ${Math.floor(progress.percent)}%`);
           }
         })
-        .on('end', async () => {
-          console.log('Video generation complete');
-          // Clean up subtitle file
-          try {
-            await fs.unlink(subtitlePath);
-          } catch (err) {
-            console.log('Could not delete subtitle file:', err);
-          }
+        .on('end', () => {
+          console.log('Karaoke video generation complete');
           resolve();
         })
-        .on('error', async (err, stdout, stderr) => {
+        .on('error', (err, stdout, stderr) => {
           console.error('FFmpeg error:', err.message);
           console.error('FFmpeg stderr:', stderr);
-          // Clean up subtitle file on error
-          try {
-            await fs.unlink(subtitlePath);
-          } catch (unlinkErr) {
-            // Ignore unlink errors
-          }
           reject(err);
         })
         .run();
     });
+
+    // If background music is provided, append it to the end of the video
+    if (backgroundMusicPath) {
+      console.log(`Appending background music to end of video: ${backgroundMusicPath}`);
+      
+      // Get duration of background music
+      const bgMusicDuration = await getAudioDuration(backgroundMusicPath);
+      console.log(`Background music duration: ${bgMusicDuration} seconds`);
+      
+      // Create a video segment with just the background music (same background color, no text)
+      const musicVideoPath = outputPath.replace('.mp4', '_music.mp4');
+      
+      await new Promise<void>((resolve, reject) => {
+        ffmpeg()
+          .input(`color=c=${backgroundColor}:s=${videoDimensions}:d=${bgMusicDuration}`)
+          .inputOptions(['-f', 'lavfi'])
+          .input(backgroundMusicPath)
+          .outputOptions([
+            '-map', '0:v',
+            '-map', '1:a',
+            '-c:v', 'libx264',
+            '-preset', ffmpegPreset,
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac',
+            '-b:a', '192k',
+            '-shortest',
+            '-movflags', '+faststart'
+          ])
+          .output(musicVideoPath)
+          .on('end', () => {
+            console.log('Background music video segment created');
+            resolve();
+          })
+          .on('error', (err) => {
+            console.error('Error creating music video segment:', err.message);
+            reject(err);
+          })
+          .run();
+      });
+      
+      // Concatenate the two videos
+      const concatListPath = outputPath.replace('.mp4', '_concat.txt');
+      const concatContent = `file '${path.basename(tempVideoPath)}'\nfile '${path.basename(musicVideoPath)}'`;
+      await fs.writeFile(concatListPath, concatContent, 'utf-8');
+      
+      await new Promise<void>((resolve, reject) => {
+        ffmpeg()
+          .input(concatListPath)
+          .inputOptions(['-f', 'concat', '-safe', '0'])
+          .outputOptions([
+            '-c', 'copy',
+            '-movflags', '+faststart'
+          ])
+          .output(outputPath)
+          .on('end', async () => {
+            console.log('Videos concatenated successfully');
+            // Clean up temporary files
+            try {
+              await fs.unlink(tempVideoPath);
+              await fs.unlink(musicVideoPath);
+              await fs.unlink(concatListPath);
+            } catch (err) {
+              console.log('Error cleaning up temp files:', err);
+            }
+            resolve();
+          })
+          .on('error', (err) => {
+            console.error('Error concatenating videos:', err.message);
+            reject(err);
+          })
+          .run();
+      });
+    }
+
+    // Clean up subtitle file
+    try {
+      await fs.unlink(subtitlePath);
+    } catch (err) {
+      console.log('Could not delete subtitle file:', err);
+    }
 
     console.log('Video created successfully!');
     return true;

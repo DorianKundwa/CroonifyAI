@@ -24,14 +24,21 @@ const upload = multer({
     fileSize: 50 * 1024 * 1024, // 50MB limit
   },
   fileFilter: (req, file, cb) => {
-    const allowedTypes = ['audio/mpeg', 'audio/wav', 'audio/mp3', 'audio/x-wav'];
-    if (allowedTypes.includes(file.mimetype)) {
+    const audioTypes = ['audio/mpeg', 'audio/wav', 'audio/mp3', 'audio/x-wav'];
+    
+    if ((file.fieldname === 'audio' || file.fieldname === 'backgroundMusic') && audioTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only MP3 and WAV are allowed.'));
+      cb(new Error(`Invalid file type for ${file.fieldname}`));
     }
   }
 });
+
+// Upload middleware for jobs and videos that may include background music
+const uploadFields = upload.fields([
+  { name: 'audio', maxCount: 1 },
+  { name: 'backgroundMusic', maxCount: 1 }
+]);
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Health check
@@ -40,11 +47,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create new video generation job
-  app.post("/api/jobs", upload.single('audio'), async (req, res) => {
+  app.post("/api/jobs", uploadFields, async (req, res) => {
     try {
-      if (!req.file) {
+      const files = req.files as { [fieldname: string]: Express.Multer.File[] };
+      
+      if (!files || !files.audio || files.audio.length === 0) {
         return res.status(400).json({ message: "Audio file is required" });
       }
+
+      const audioFile = files.audio[0];
+      const backgroundMusicFile = files.backgroundMusic?.[0];
 
       const lyrics = req.body.lyrics;
       if (!lyrics || typeof lyrics !== 'string' || lyrics.trim().length === 0) {
@@ -96,10 +108,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Create job in storage
-      const job = await storage.createJob(req.file.filename, lyrics, style, quality);
+      const job = await storage.createJob(audioFile.filename, lyrics, style, quality, backgroundMusicFile?.filename);
 
       // Start video generation in background
-      generateVideoAsync(job.id, req.file.path, lyrics, style, quality);
+      generateVideoAsync(
+        job.id, 
+        audioFile.path, 
+        lyrics, 
+        style, 
+        quality,
+        backgroundMusicFile?.path
+      );
 
       res.json(job);
     } catch (error) {
@@ -165,11 +184,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // === Persistent Video Management Routes ===
   
   // Save a video to the gallery
-  app.post("/api/videos", upload.single('audio'), async (req, res) => {
+  app.post("/api/videos", uploadFields, async (req, res) => {
     try {
-      if (!req.file) {
+      const files = req.files as { [fieldname: string]: Express.Multer.File[] };
+      
+      if (!files || !files.audio || files.audio.length === 0) {
         return res.status(400).json({ message: "Audio file is required" });
       }
+
+      const audioFile = files.audio[0];
+      const backgroundMusicFile = files.backgroundMusic?.[0];
 
       const { title, lyrics } = req.body;
       if (!title || typeof title !== 'string' || title.trim().length === 0) {
@@ -218,10 +242,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Save video to database
-      const video = await storage.saveVideo(title, req.file.filename, lyrics, style, quality);
+      const video = await storage.saveVideo(
+        title, 
+        audioFile.filename, 
+        lyrics, 
+        style, 
+        quality,
+        backgroundMusicFile?.filename
+      );
 
       // Start video generation in background
-      generateVideoForGallery(video.id, req.file.path, lyrics, style, quality);
+      generateVideoForGallery(
+        video.id, 
+        audioFile.path, 
+        lyrics, 
+        style, 
+        quality,
+        backgroundMusicFile?.path
+      );
 
       res.json(video);
     } catch (error) {
@@ -379,7 +417,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 }
 
 // Background video generation
-async function generateVideoAsync(jobId: string, audioPath: string, lyrics: string, style?: any, quality?: any) {
+async function generateVideoAsync(jobId: string, audioPath: string, lyrics: string, style?: any, quality?: any, backgroundMusicPath?: string) {
   try {
     // Update to analyzing
     await storage.updateJob(jobId, {
@@ -414,7 +452,7 @@ async function generateVideoAsync(jobId: string, audioPath: string, lyrics: stri
     const videoFilename = `${jobId}_karaoke.mp4`;
     const videoPath = path.join(videosDir, videoFilename);
 
-    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style, quality);
+    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style, quality, backgroundMusicPath);
 
     if (success) {
       await storage.updateJob(jobId, {
@@ -441,7 +479,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 // Background video generation for gallery videos
-async function generateVideoForGallery(videoId: number, audioPath: string, lyrics: string, style?: any, quality?: any) {
+async function generateVideoForGallery(videoId: number, audioPath: string, lyrics: string, style?: any, quality?: any, backgroundMusicPath?: string) {
   try {
     // Update to processing
     await storage.updateVideo(videoId, {
@@ -473,7 +511,7 @@ async function generateVideoForGallery(videoId: number, audioPath: string, lyric
     const videoFilename = `video_${videoId}_${Date.now()}.mp4`;
     const videoPath = path.join(videosDir, videoFilename);
 
-    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style, quality);
+    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style, quality, backgroundMusicPath);
 
     if (success) {
       await storage.updateVideo(videoId, {

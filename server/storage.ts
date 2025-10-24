@@ -5,13 +5,13 @@ import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
-  createJob(audioFilename: string, lyricsText: string, style?: VideoStyle, quality?: VideoQuality): Promise<VideoJob>;
+  createJob(audioFilename: string, lyricsText: string, style?: VideoStyle, quality?: VideoQuality, backgroundMusicFilename?: string): Promise<VideoJob>;
   getJob(id: string): Promise<VideoJob | undefined>;
   updateJob(id: string, updates: Partial<VideoJob>): Promise<VideoJob | undefined>;
   getAllJobs(): Promise<VideoJob[]>;
   
   // New methods for persistent video storage
-  saveVideo(title: string, audioFilename: string, lyricsText: string, style: VideoStyle, quality: VideoQuality): Promise<Video>;
+  saveVideo(title: string, audioFilename: string, lyricsText: string, style: VideoStyle, quality: VideoQuality, backgroundMusicFilename?: string): Promise<Video>;
   getVideo(id: number): Promise<Video | undefined>;
   getAllVideos(): Promise<Video[]>;
   updateVideo(id: number, updates: Partial<InsertVideo>): Promise<Video | undefined>;
@@ -26,7 +26,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Legacy job methods - keep in-memory for now since jobs are transient
-  async createJob(audioFilename: string, lyricsText: string, style?: VideoStyle, quality?: VideoQuality): Promise<VideoJob> {
+  async createJob(audioFilename: string, lyricsText: string, style?: VideoStyle, quality?: VideoQuality, backgroundMusicFilename?: string): Promise<VideoJob> {
     const id = randomUUID();
     const job: VideoJob = {
       id,
@@ -37,6 +37,7 @@ export class DatabaseStorage implements IStorage {
       quality,
       progress: 0,
       createdAt: new Date().toISOString(),
+      backgroundMusicFilename,
     };
     this.jobs.set(id, job);
     return job;
@@ -60,7 +61,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // New persistent video methods using database
-  async saveVideo(title: string, audioFilename: string, lyricsText: string, style: VideoStyle, quality: VideoQuality): Promise<Video> {
+  async saveVideo(title: string, audioFilename: string, lyricsText: string, style: VideoStyle, quality: VideoQuality, backgroundMusicFilename?: string): Promise<Video> {
     const [video] = await db
       .insert(videos)
       .values({
@@ -76,6 +77,7 @@ export class DatabaseStorage implements IStorage {
         quality: quality.quality,
         status: 'processing',
         progress: 0,
+        backgroundMusicFilename: backgroundMusicFilename || null,
       })
       .returning();
     return video;
