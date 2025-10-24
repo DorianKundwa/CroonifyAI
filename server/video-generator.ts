@@ -49,46 +49,10 @@ function createLyricTimings(lyrics: string, duration: number): LyricTiming[] {
  */
 function escapeText(text: string): string {
   return text
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, "\\'")
-    .replace(/:/g, '\\:')
-    .replace(/\[/g, '\\[')
-    .replace(/\]/g, '\\]')
-    .replace(/,/g, '\\,');
-}
-
-/**
- * Create drawtext filter for animated lyrics
- */
-function createDrawtextFilter(lyricTimings: LyricTiming[], duration: number): string {
-  const filters: string[] = [];
-  
-  lyricTimings.forEach((timing, index) => {
-    const escapedText = escapeText(timing.text);
-    const enableExpr = `between(t,${timing.startTime},${timing.endTime})`;
-    
-    // Main text with shadow
-    filters.push(
-      `drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:` +
-      `text='${escapedText}':` +
-      `fontcolor=white:fontsize=60:` +
-      `x=(w-text_w)/2:y=(h-text_h)/2:` +
-      `shadowcolor=black:shadowx=3:shadowy=3:` +
-      `enable='${enableExpr}'`
-    );
-  });
-
-  // Progress bar background
-  filters.push(
-    `drawbox=x=(w-w*0.8)/2:y=h-100:w=w*0.8:h=8:color=white@0.3:t=fill`
-  );
-
-  // Progress bar fill (animated)
-  filters.push(
-    `drawbox=x=(w-w*0.8)/2:y=h-100:w=w*0.8*t/${duration}:h=8:color=0x8B5CF6:t=fill`
-  );
-
-  return filters.join(',');
+    .replace(/\\/g, '\\\\\\\\')
+    .replace(/'/g, "'\\\\\\\\\\\\''")
+    .replace(/:/g, '\\\\:')
+    .replace(/%/g, '\\\\%');
 }
 
 /**
@@ -108,32 +72,46 @@ export async function createKaraokeVideo(
     const lyricTimings = createLyricTimings(lyrics, duration);
     console.log(`Created ${lyricTimings.length} lyric segments`);
 
-    // Create drawtext filter
-    const textFilter = createDrawtextFilter(lyricTimings, duration);
-
     console.log('Generating video with ffmpeg...');
 
-    // Generate video with ffmpeg
+    // Build drawtext filters for each lyric line
+    const textFilters: string[] = [];
+    
+    lyricTimings.forEach((timing) => {
+      const escapedText = escapeText(timing.text);
+      const startTime = timing.startTime.toFixed(2);
+      const endTime = timing.endTime.toFixed(2);
+      
+      textFilters.push(
+        `drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:` +
+        `text='${escapedText}':` +
+        `fontcolor=white:fontsize=48:` +
+        `x=(w-text_w)/2:y=(h-text_h)/2:` +
+        `shadowcolor=black@0.7:shadowx=2:shadowy=2:` +
+        `enable='between(t,${startTime},${endTime})'`
+      );
+    });
+
+    const allFilters = textFilters.join(',');
+
+    // Generate video with ffmpeg using simple color source
     await new Promise<void>((resolve, reject) => {
       ffmpeg()
-        // Create a purple gradient background
-        .input('color=c=0x6B21A8:s=1280x720:d=' + duration)
+        // Create purple background
+        .input(`color=c=#6B21A8:s=1280x720:d=${duration}`)
         .inputOptions(['-f', 'lavfi'])
         // Add audio
         .input(audioPath)
-        // Apply filters
-        .complexFilter([
-          // Create gradient overlay
-          `[0:v]geq=r='255*((Y/H)*0.3+0.4)':g='0':b='128+(Y/H)*80'[bg]`,
-          // Add text overlays
-          `[bg]${textFilter}[v]`
-        ])
+        // Apply text overlays
         .outputOptions([
-          '-map', '[v]',
+          '-vf', allFilters,
+          '-map', '0:v',
           '-map', '1:a',
           '-c:v', 'libx264',
+          '-preset', 'fast',
           '-pix_fmt', 'yuv420p',
           '-c:a', 'aac',
+          '-b:a', '192k',
           '-shortest',
           '-movflags', '+faststart'
         ])
@@ -150,8 +128,9 @@ export async function createKaraokeVideo(
           console.log('Video generation complete');
           resolve();
         })
-        .on('error', (err) => {
-          console.error('FFmpeg error:', err);
+        .on('error', (err, stdout, stderr) => {
+          console.error('FFmpeg error:', err.message);
+          console.error('FFmpeg stderr:', stderr);
           reject(err);
         })
         .run();
