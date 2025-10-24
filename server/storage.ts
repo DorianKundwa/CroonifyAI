@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
-import type { VideoJob, VideoStyle } from "@shared/schema";
+import type { VideoJob, VideoStyle, VideoQuality } from "@shared/schema";
 
 export interface IStorage {
-  createJob(audioFilename: string, lyricsText: string, style?: VideoStyle): Promise<VideoJob>;
+  createJob(audioFilename: string, lyricsText: string, style?: VideoStyle, quality?: VideoQuality): Promise<VideoJob>;
   getJob(id: string): Promise<VideoJob | undefined>;
   updateJob(id: string, updates: Partial<VideoJob>): Promise<VideoJob | undefined>;
   getAllJobs(): Promise<VideoJob[]>;
@@ -15,7 +15,7 @@ export class MemStorage implements IStorage {
     this.jobs = new Map();
   }
 
-  async createJob(audioFilename: string, lyricsText: string, style?: VideoStyle): Promise<VideoJob> {
+  async createJob(audioFilename: string, lyricsText: string, style?: VideoStyle, quality?: VideoQuality): Promise<VideoJob> {
     const id = randomUUID();
     const job: VideoJob = {
       id,
@@ -23,6 +23,7 @@ export class MemStorage implements IStorage {
       audioFilename,
       lyricsText,
       style,
+      quality,
       progress: 0,
       createdAt: new Date().toISOString(),
     };

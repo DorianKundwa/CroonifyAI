@@ -10,6 +10,14 @@ export const videoStyleSchema = z.object({
 
 export type VideoStyle = z.infer<typeof videoStyleSchema>;
 
+// Video quality and resolution options schema
+export const videoQualitySchema = z.object({
+  resolution: z.enum(['720p', '1080p']).default('720p'),
+  quality: z.enum(['fast', 'medium', 'high']).default('medium'),
+});
+
+export type VideoQuality = z.infer<typeof videoQualitySchema>;
+
 // Video generation job schema
 export const videoJobSchema = z.object({
   id: z.string(),
@@ -21,6 +29,7 @@ export const videoJobSchema = z.object({
   currentStage: z.string().optional(),
   errorMessage: z.string().optional(),
   style: videoStyleSchema.optional(),
+  quality: videoQualitySchema.optional(),
   createdAt: z.string(),
 });
 
@@ -42,6 +51,7 @@ export const createVideoJobSchema = z.object({
   audioFilename: z.string(),
   lyricsText: z.string(),
   style: videoStyleSchema.optional(),
+  quality: videoQualitySchema.optional(),
 });
 
 export type CreateVideoJobInput = z.infer<typeof createVideoJobSchema>;
@@ -51,6 +61,7 @@ export const insertVideoJobSchema = z.object({
   audioFilename: z.string(),
   lyricsText: z.string(),
   style: videoStyleSchema.optional(),
+  quality: videoQualitySchema.optional(),
   status: z.enum(['uploading', 'processing', 'analyzing', 'syncing', 'generating', 'completed', 'failed']).default('uploading'),
   progress: z.number().default(0),
 });

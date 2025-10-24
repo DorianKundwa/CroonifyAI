@@ -8,11 +8,12 @@ import { Footer } from "@/components/Footer";
 import { AudioUpload } from "@/components/AudioUpload";
 import { LyricsInput } from "@/components/LyricsInput";
 import { StyleCustomization } from "@/components/StyleCustomization";
+import { QualityCustomization } from "@/components/QualityCustomization";
 import { ProgressIndicator } from "@/components/ProgressIndicator";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import type { VideoJob, VideoStyle } from "@shared/schema";
+import type { VideoJob, VideoStyle, VideoQuality } from "@shared/schema";
 
 export default function Create() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
@@ -22,6 +23,10 @@ export default function Create() {
     textColor: '#FFFFFF',
     fontSize: 48,
     fontFamily: 'DejaVu Sans',
+  });
+  const [quality, setQuality] = useState<VideoQuality>({
+    resolution: '720p',
+    quality: 'medium',
   });
   const [jobId, setJobId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -36,6 +41,7 @@ export default function Create() {
       formData.append("audio", audioFile);
       formData.append("lyrics", lyrics);
       formData.append("style", JSON.stringify(style));
+      formData.append("quality", JSON.stringify(quality));
 
       const response = await fetch("/api/jobs", {
         method: "POST",
@@ -126,6 +132,10 @@ export default function Create() {
       fontSize: 48,
       fontFamily: 'DejaVu Sans',
     });
+    setQuality({
+      resolution: '720p',
+      quality: 'medium',
+    });
   };
 
   const isProcessing = job && job.status !== "completed" && job.status !== "failed";
@@ -175,7 +185,10 @@ export default function Create() {
                 <LyricsInput lyrics={lyrics} onLyricsChange={setLyrics} />
               </div>
 
-              <StyleCustomization style={style} onStyleChange={setStyle} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <StyleCustomization style={style} onStyleChange={setStyle} />
+                <QualityCustomization quality={quality} onQualityChange={setQuality} />
+              </div>
 
               <div className="flex justify-end">
                 <Button

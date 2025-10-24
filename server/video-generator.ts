@@ -107,6 +107,10 @@ export async function createKaraokeVideo(
     textColor?: string;
     fontSize?: number;
     fontFamily?: string;
+  },
+  quality?: {
+    resolution?: string;
+    quality?: string;
   }
 ): Promise<boolean> {
   // Default style values with validation fallbacks
@@ -121,7 +125,22 @@ export async function createKaraokeVideo(
     : 48;
   const fontFamily = style?.fontFamily || 'DejaVu Sans';
   
+  // Default quality values with validation fallbacks
+  const resolution = (quality?.resolution === '720p' || quality?.resolution === '1080p') 
+    ? quality.resolution 
+    : '720p';
+  const qualityPreset = (quality?.quality === 'fast' || quality?.quality === 'medium' || quality?.quality === 'high') 
+    ? quality.quality 
+    : 'medium';
+  
+  // Map resolution to video dimensions
+  const videoDimensions = resolution === '1080p' ? '1920x1080' : '1280x720';
+  
+  // Map quality preset to FFmpeg preset
+  const ffmpegPreset = qualityPreset === 'high' ? 'slow' : qualityPreset === 'fast' ? 'veryfast' : 'fast';
+  
   console.log(`Using style: bg=${backgroundColor}, text=${textColor}, size=${fontSize}, font=${fontFamily}`);
+  console.log(`Using quality: resolution=${resolution} (${videoDimensions}), preset=${qualityPreset} (${ffmpegPreset})`);
   
   try {
     // Get audio duration
@@ -149,18 +168,18 @@ export async function createKaraokeVideo(
     // Generate video with ffmpeg using subtitles
     await new Promise<void>((resolve, reject) => {
       ffmpeg()
-        // Create background with custom color
-        .input(`color=c=${backgroundColor}:s=1280x720:d=${duration}`)
+        // Create background with custom color and resolution
+        .input(`color=c=${backgroundColor}:s=${videoDimensions}:d=${duration}`)
         .inputOptions(['-f', 'lavfi'])
         // Add audio
         .input(audioPath)
         // Apply subtitles with custom styling
         .outputOptions([
-          '-vf', `subtitles=${subtitlePath}:force_style='FontName=${ffmpegFontName},FontSize=${fontSize},PrimaryColour=&H${primaryColor},OutlineColour=&H000000,Outline=2,Shadow=1,Alignment=2,MarginV=50'`,
+          '-vf', `subtitles=${subtitlePath}:force_style=FontName=${ffmpegFontName}\\,FontSize=${fontSize}\\,PrimaryColour=\\&H${primaryColor}\\,OutlineColour=\\&H000000\\,Outline=2\\,Shadow=1\\,Alignment=2\\,MarginV=50`,
           '-map', '0:v',
           '-map', '1:a',
           '-c:v', 'libx264',
-          '-preset', 'fast',
+          '-preset', ffmpegPreset,
           '-pix_fmt', 'yuv420p',
           '-c:a', 'aac',
           '-b:a', '192k',
