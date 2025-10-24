@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { pgTable, serial, varchar, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 
 // Video styling options schema
 export const videoStyleSchema = z.object({
@@ -68,3 +70,44 @@ export const insertVideoJobSchema = z.object({
 });
 
 export type InsertVideoJob = z.infer<typeof insertVideoJobSchema>;
+
+// Database Tables
+export const videos = pgTable("videos", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  audioFilename: varchar("audio_filename", { length: 255 }).notNull(),
+  lyricsText: text("lyrics_text").notNull(),
+  videoFilename: varchar("video_filename", { length: 255 }),
+  
+  // Style settings
+  backgroundColor: varchar("background_color", { length: 7 }).notNull().default('#6B21A8'),
+  textColor: varchar("text_color", { length: 7 }).notNull().default('#FFFFFF'),
+  fontSize: integer("font_size").notNull().default(48),
+  fontFamily: varchar("font_family", { length: 50 }).notNull().default('DejaVu Sans'),
+  animationStyle: varchar("animation_style", { length: 20 }).notNull().default('none'),
+  
+  // Quality settings
+  resolution: varchar("resolution", { length: 10 }).notNull().default('720p'),
+  quality: varchar("quality", { length: 10 }).notNull().default('medium'),
+  
+  // Status tracking
+  status: varchar("status", { length: 20 }).notNull().default('uploading'),
+  progress: integer("progress").notNull().default(0),
+  errorMessage: text("error_message"),
+  
+  // Future features
+  backgroundImageFilename: varchar("background_image_filename", { length: 255 }),
+  backgroundMusicFilename: varchar("background_music_filename", { length: 255 }),
+  
+  // Timestamps
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type Video = typeof videos.$inferSelect;
+export const insertVideoSchema = createInsertSchema(videos).omit({ 
+  id: true, 
+  createdAt: true, 
+  updatedAt: true 
+});
+export type InsertVideo = z.infer<typeof insertVideoSchema>;
