@@ -46,6 +46,10 @@ export function StyleCustomization({ style, onStyleChange }: StyleCustomizationP
     onStyleChange({ ...style, fontFamily: fontFamily as VideoStyle['fontFamily'] });
   };
 
+  const handleAnimationStyleChange = (animationStyle: string) => {
+    onStyleChange({ ...style, animationStyle: animationStyle as VideoStyle['animationStyle'] });
+  };
+
   return (
     <Card data-testid="card-style-customization">
       <CardHeader>
@@ -135,6 +139,23 @@ export function StyleCustomization({ style, onStyleChange }: StyleCustomizationP
             onValueChange={handleFontSizeChange}
             data-testid="slider-font-size"
           />
+        </div>
+
+        {/* Animation Style */}
+        <div className="space-y-3">
+          <Label htmlFor="animation-style">Text Animation</Label>
+          <Select value={style.animationStyle} onValueChange={handleAnimationStyleChange}>
+            <SelectTrigger id="animation-style" data-testid="select-animation-style">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None - Static text</SelectItem>
+              <SelectItem value="fade-in">Fade In - Gradual appearance</SelectItem>
+              <SelectItem value="slide-up">Slide Up - From bottom</SelectItem>
+              <SelectItem value="slide-down">Slide Down - From top</SelectItem>
+              <SelectItem value="zoom-in">Zoom In - Scale effect</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Preview */}

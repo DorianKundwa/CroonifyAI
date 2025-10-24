@@ -23,6 +23,7 @@ export default function Create() {
     textColor: '#FFFFFF',
     fontSize: 48,
     fontFamily: 'DejaVu Sans',
+    animationStyle: 'none',
   });
   const [quality, setQuality] = useState<VideoQuality>({
     resolution: '720p',
@@ -131,6 +132,7 @@ export default function Create() {
       textColor: '#FFFFFF',
       fontSize: 48,
       fontFamily: 'DejaVu Sans',
+      animationStyle: 'none',
     });
     setQuality({
       resolution: '720p',

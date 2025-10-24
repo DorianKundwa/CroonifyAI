@@ -6,6 +6,7 @@ export const videoStyleSchema = z.object({
   textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Must be a valid hex color (e.g., #FFFFFF)').default('#FFFFFF'),
   fontSize: z.number().min(24).max(72).default(48),
   fontFamily: z.enum(['DejaVu Sans', 'Arial', 'Times New Roman', 'Courier New']).default('DejaVu Sans'),
+  animationStyle: z.enum(['none', 'fade-in', 'slide-up', 'slide-down', 'zoom-in']).default('none'),
 });
 
 export type VideoStyle = z.infer<typeof videoStyleSchema>;

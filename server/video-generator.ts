@@ -72,6 +72,80 @@ async function createSubtitleFile(timings: LyricTiming[], outputPath: string): P
 }
 
 /**
+ * Format time for ASS format (H:MM:SS.cc)
+ */
+function formatASSTime(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const secs = Math.floor(seconds % 60);
+  const centisecs = Math.floor((seconds % 1) * 100);
+  
+  return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${centisecs.toString().padStart(2, '0')}`;
+}
+
+/**
+ * Get ASS animation tags based on animation style
+ */
+function getAnimationTags(animationStyle: string, videoDimensions: string): string {
+  const [width, height] = videoDimensions.split('x').map(Number);
+  const centerX = width / 2;
+  const bottomY = height - 100; // Position near bottom
+  
+  switch (animationStyle) {
+    case 'fade-in':
+      // Fade in over 0.5 seconds
+      return `{\\fad(500,0)\\pos(${centerX},${bottomY})\\an2}`;
+    
+    case 'slide-up':
+      // Slide up from below
+      return `{\\move(${centerX},${height + 50},${centerX},${bottomY})\\an2}`;
+    
+    case 'slide-down':
+      // Slide down from above
+      return `{\\move(${centerX},-50,${centerX},${bottomY})\\an2}`;
+    
+    case 'zoom-in':
+      // Zoom in from small to normal size
+      return `{\\t(0,500,\\fscx100\\fscy100)\\fscx50\\fscy50\\pos(${centerX},${bottomY})\\an2}`;
+    
+    default:
+      // No animation - just position
+      return `{\\pos(${centerX},${bottomY})\\an2}`;
+  }
+}
+
+/**
+ * Create ASS subtitle file with animations
+ */
+async function createASSSubtitleFile(
+  timings: LyricTiming[], 
+  outputPath: string, 
+  fontName: string,
+  fontSize: number,
+  primaryColor: string,
+  animationStyle: string,
+  videoDimensions: string
+): Promise<void> {
+  // ASS header
+  let assContent = `[Script Info]\nTitle: Karaoke\nScriptType: v4.00+\n\n`;
+  assContent += `[V4+ Styles]\n`;
+  assContent += `Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
+  assContent += `Style: Default,${fontName},${fontSize},&H${primaryColor},&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,1,2,10,10,50,1\n\n`;
+  assContent += `[Events]\n`;
+  assContent += `Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
+  
+  // Add dialogue events with animation tags
+  timings.forEach((timing) => {
+    const startTime = formatASSTime(timing.startTime);
+    const endTime = formatASSTime(timing.endTime);
+    const animTags = getAnimationTags(animationStyle, videoDimensions);
+    assContent += `Dialogue: 0,${startTime},${endTime},Default,,0,0,0,,${animTags}${timing.text}\n`;
+  });
+  
+  await fs.writeFile(outputPath, assContent, 'utf-8');
+}
+
+/**
  * Get hex color in FFmpeg format
  */
 function formatColor(hexColor: string): string {
@@ -107,6 +181,7 @@ export async function createKaraokeVideo(
     textColor?: string;
     fontSize?: number;
     fontFamily?: string;
+    animationStyle?: string;
   },
   quality?: {
     resolution?: string;
@@ -124,6 +199,10 @@ export async function createKaraokeVideo(
     ? style.fontSize 
     : 48;
   const fontFamily = style?.fontFamily || 'DejaVu Sans';
+  const animationStyle = (style?.animationStyle && 
+    ['none', 'fade-in', 'slide-up', 'slide-down', 'zoom-in'].includes(style.animationStyle))
+    ? style.animationStyle 
+    : 'none';
   
   // Default quality values with validation fallbacks
   const resolution = (quality?.resolution === '720p' || quality?.resolution === '1080p') 
@@ -139,7 +218,7 @@ export async function createKaraokeVideo(
   // Map quality preset to FFmpeg preset
   const ffmpegPreset = qualityPreset === 'high' ? 'slow' : qualityPreset === 'fast' ? 'veryfast' : 'fast';
   
-  console.log(`Using style: bg=${backgroundColor}, text=${textColor}, size=${fontSize}, font=${fontFamily}`);
+  console.log(`Using style: bg=${backgroundColor}, text=${textColor}, size=${fontSize}, font=${fontFamily}, animation=${animationStyle}`);
   console.log(`Using quality: resolution=${resolution} (${videoDimensions}), preset=${qualityPreset} (${ffmpegPreset})`);
   
   try {
@@ -151,19 +230,34 @@ export async function createKaraokeVideo(
     const lyricTimings = createLyricTimings(lyrics, duration);
     console.log(`Created ${lyricTimings.length} lyric segments`);
 
-    // Create subtitle file
-    const subtitlePath = outputPath.replace('.mp4', '.srt');
-    await createSubtitleFile(lyricTimings, subtitlePath);
-    console.log(`Created subtitle file: ${subtitlePath}`);
-
-    console.log('Generating video with ffmpeg...');
-
     // Convert colors to ASS format (ABGR)
     const bgColor = formatColor(backgroundColor);
     const primaryColor = textColor.replace('#', '').match(/.{2}/g)?.reverse().join('') || 'FFFFFF';
     
     // Get font name for FFmpeg
     const ffmpegFontName = getFFmpegFontName(fontFamily);
+
+    // Create subtitle file - use ASS for animations, SRT otherwise
+    const useASS = animationStyle !== 'none';
+    const subtitlePath = outputPath.replace('.mp4', useASS ? '.ass' : '.srt');
+    
+    if (useASS) {
+      await createASSSubtitleFile(
+        lyricTimings, 
+        subtitlePath, 
+        ffmpegFontName, 
+        fontSize, 
+        primaryColor, 
+        animationStyle,
+        videoDimensions
+      );
+      console.log(`Created ASS subtitle file with ${animationStyle} animation: ${subtitlePath}`);
+    } else {
+      await createSubtitleFile(lyricTimings, subtitlePath);
+      console.log(`Created SRT subtitle file: ${subtitlePath}`);
+    }
+
+    console.log('Generating video with ffmpeg...');
 
     // Generate video with ffmpeg using subtitles
     await new Promise<void>((resolve, reject) => {
@@ -173,19 +267,33 @@ export async function createKaraokeVideo(
         .inputOptions(['-f', 'lavfi'])
         // Add audio
         .input(audioPath)
-        // Apply subtitles with custom styling
-        .outputOptions([
-          '-vf', `subtitles=${subtitlePath}:force_style=FontName=${ffmpegFontName}\\,FontSize=${fontSize}\\,PrimaryColour=\\&H${primaryColor}\\,OutlineColour=\\&H000000\\,Outline=2\\,Shadow=1\\,Alignment=2\\,MarginV=50`,
-          '-map', '0:v',
-          '-map', '1:a',
-          '-c:v', 'libx264',
-          '-preset', ffmpegPreset,
-          '-pix_fmt', 'yuv420p',
-          '-c:a', 'aac',
-          '-b:a', '192k',
-          '-shortest',
-          '-movflags', '+faststart'
-        ])
+        // Apply subtitles (ASS files don't need force_style since styling is embedded)
+        .outputOptions(useASS 
+          ? [
+              '-vf', `subtitles=${subtitlePath}`,
+              '-map', '0:v',
+              '-map', '1:a',
+              '-c:v', 'libx264',
+              '-preset', ffmpegPreset,
+              '-pix_fmt', 'yuv420p',
+              '-c:a', 'aac',
+              '-b:a', '192k',
+              '-shortest',
+              '-movflags', '+faststart'
+            ]
+          : [
+              '-vf', `subtitles=${subtitlePath}:force_style=FontName=${ffmpegFontName}\\,FontSize=${fontSize}\\,PrimaryColour=\\&H${primaryColor}\\,OutlineColour=\\&H000000\\,Outline=2\\,Shadow=1\\,Alignment=2\\,MarginV=50`,
+              '-map', '0:v',
+              '-map', '1:a',
+              '-c:v', 'libx264',
+              '-preset', ffmpegPreset,
+              '-pix_fmt', 'yuv420p',
+              '-c:a', 'aac',
+              '-b:a', '192k',
+              '-shortest',
+              '-movflags', '+faststart'
+            ]
+        )
         .output(outputPath)
         .on('start', (cmd) => {
           console.log('FFmpeg command:', cmd);
