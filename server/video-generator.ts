@@ -72,13 +72,57 @@ async function createSubtitleFile(timings: LyricTiming[], outputPath: string): P
 }
 
 /**
+ * Get hex color in FFmpeg format
+ */
+function formatColor(hexColor: string): string {
+  // Remove # if present
+  const hex = hexColor.replace('#', '');
+  // FFmpeg uses 0xRRGGBB format
+  return `0x${hex}`;
+}
+
+/**
+ * Get font name for FFmpeg subtitle filter
+ * Uses DejaVu fonts which are guaranteed to be available
+ */
+function getFFmpegFontName(fontFamily: string): string {
+  const fontMap: Record<string, string> = {
+    'DejaVu Sans': 'DejaVu Sans',
+    'Arial': 'DejaVu Sans', // Use DejaVu Sans as Arial alternative
+    'Times New Roman': 'DejaVu Serif',
+    'Courier New': 'DejaVu Sans Mono',
+  };
+  return fontMap[fontFamily] || 'DejaVu Sans';
+}
+
+/**
  * Create karaoke video with synchronized lyrics using ffmpeg
  */
 export async function createKaraokeVideo(
   audioPath: string,
   lyrics: string,
-  outputPath: string
+  outputPath: string,
+  style?: {
+    backgroundColor?: string;
+    textColor?: string;
+    fontSize?: number;
+    fontFamily?: string;
+  }
 ): Promise<boolean> {
+  // Default style values with validation fallbacks
+  const backgroundColor = (style?.backgroundColor && /^#[0-9A-Fa-f]{6}$/.test(style.backgroundColor)) 
+    ? style.backgroundColor 
+    : '#6B21A8';
+  const textColor = (style?.textColor && /^#[0-9A-Fa-f]{6}$/.test(style.textColor)) 
+    ? style.textColor 
+    : '#FFFFFF';
+  const fontSize = (style?.fontSize && style.fontSize >= 24 && style.fontSize <= 72) 
+    ? style.fontSize 
+    : 48;
+  const fontFamily = style?.fontFamily || 'DejaVu Sans';
+  
+  console.log(`Using style: bg=${backgroundColor}, text=${textColor}, size=${fontSize}, font=${fontFamily}`);
+  
   try {
     // Get audio duration
     const duration = await getAudioDuration(audioPath);
@@ -95,17 +139,24 @@ export async function createKaraokeVideo(
 
     console.log('Generating video with ffmpeg...');
 
+    // Convert colors to ASS format (ABGR)
+    const bgColor = formatColor(backgroundColor);
+    const primaryColor = textColor.replace('#', '').match(/.{2}/g)?.reverse().join('') || 'FFFFFF';
+    
+    // Get font name for FFmpeg
+    const ffmpegFontName = getFFmpegFontName(fontFamily);
+
     // Generate video with ffmpeg using subtitles
     await new Promise<void>((resolve, reject) => {
       ffmpeg()
-        // Create purple background
-        .input(`color=c=#6B21A8:s=1280x720:d=${duration}`)
+        // Create background with custom color
+        .input(`color=c=${backgroundColor}:s=1280x720:d=${duration}`)
         .inputOptions(['-f', 'lavfi'])
         // Add audio
         .input(audioPath)
         // Apply subtitles with custom styling
         .outputOptions([
-          '-vf', `subtitles=${subtitlePath}:force_style='FontName=DejaVu Sans,FontSize=48,PrimaryColour=&HFFFFFF,OutlineColour=&H000000,Outline=2,Shadow=1,Alignment=2,MarginV=50'`,
+          '-vf', `subtitles=${subtitlePath}:force_style='FontName=${ffmpegFontName},FontSize=${fontSize},PrimaryColour=&H${primaryColor},OutlineColour=&H000000,Outline=2,Shadow=1,Alignment=2,MarginV=50'`,
           '-map', '0:v',
           '-map', '1:a',
           '-c:v', 'libx264',

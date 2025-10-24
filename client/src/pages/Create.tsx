@@ -7,15 +7,22 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { AudioUpload } from "@/components/AudioUpload";
 import { LyricsInput } from "@/components/LyricsInput";
+import { StyleCustomization } from "@/components/StyleCustomization";
 import { ProgressIndicator } from "@/components/ProgressIndicator";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import type { VideoJob } from "@shared/schema";
+import type { VideoJob, VideoStyle } from "@shared/schema";
 
 export default function Create() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [lyrics, setLyrics] = useState("");
+  const [style, setStyle] = useState<VideoStyle>({
+    backgroundColor: '#6B21A8',
+    textColor: '#FFFFFF',
+    fontSize: 48,
+    fontFamily: 'DejaVu Sans',
+  });
   const [jobId, setJobId] = useState<string | null>(null);
   const { toast } = useToast();
 
@@ -28,6 +35,7 @@ export default function Create() {
       const formData = new FormData();
       formData.append("audio", audioFile);
       formData.append("lyrics", lyrics);
+      formData.append("style", JSON.stringify(style));
 
       const response = await fetch("/api/jobs", {
         method: "POST",
@@ -112,6 +120,12 @@ export default function Create() {
     setAudioFile(null);
     setLyrics("");
     setJobId(null);
+    setStyle({
+      backgroundColor: '#6B21A8',
+      textColor: '#FFFFFF',
+      fontSize: 48,
+      fontFamily: 'DejaVu Sans',
+    });
   };
 
   const isProcessing = job && job.status !== "completed" && job.status !== "failed";
@@ -160,6 +174,8 @@ export default function Create() {
                 />
                 <LyricsInput lyrics={lyrics} onLyricsChange={setLyrics} />
               </div>
+
+              <StyleCustomization style={style} onStyleChange={setStyle} />
 
               <div className="flex justify-end">
                 <Button

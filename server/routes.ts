@@ -5,6 +5,7 @@ import multer from "multer";
 import path from "path";
 import { promises as fs } from "fs";
 import { createKaraokeVideo } from "./video-generator";
+import { videoStyleSchema } from "@shared/schema";
 
 // Configure multer for file uploads
 const upload = multer({
@@ -50,11 +51,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Lyrics are required" });
       }
 
+      // Parse and validate style if provided
+      let style;
+      if (req.body.style) {
+        try {
+          const parsedStyle = JSON.parse(req.body.style);
+          const validationResult = videoStyleSchema.safeParse(parsedStyle);
+          
+          if (validationResult.success) {
+            style = validationResult.data;
+          } else {
+            console.error('Invalid style data:', validationResult.error);
+            return res.status(400).json({
+              message: "Invalid style data",
+              errors: validationResult.error.errors
+            });
+          }
+        } catch (e) {
+          console.error('Failed to parse style JSON:', e);
+          return res.status(400).json({ message: "Invalid style JSON format" });
+        }
+      }
+
       // Create job in storage
-      const job = await storage.createJob(req.file.filename, lyrics);
+      const job = await storage.createJob(req.file.filename, lyrics, style);
 
       // Start video generation in background
-      generateVideoAsync(job.id, req.file.path, lyrics);
+      generateVideoAsync(job.id, req.file.path, lyrics, style);
 
       res.json(job);
     } catch (error) {
@@ -122,7 +145,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 }
 
 // Background video generation
-async function generateVideoAsync(jobId: string, audioPath: string, lyrics: string) {
+async function generateVideoAsync(jobId: string, audioPath: string, lyrics: string, style?: any) {
   try {
     // Update to analyzing
     await storage.updateJob(jobId, {
@@ -157,7 +180,7 @@ async function generateVideoAsync(jobId: string, audioPath: string, lyrics: stri
     const videoFilename = `${jobId}_karaoke.mp4`;
     const videoPath = path.join(videosDir, videoFilename);
 
-    const success = await createKaraokeVideo(audioPath, lyrics, videoPath);
+    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style);
 
     if (success) {
       await storage.updateJob(jobId, {
