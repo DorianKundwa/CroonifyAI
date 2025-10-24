@@ -16,7 +16,7 @@ export type VideoStyle = z.infer<typeof videoStyleSchema>;
 // Video quality and resolution options schema
 export const videoQualitySchema = z.object({
   resolution: z.enum(['720p', '1080p']).default('720p'),
-  quality: z.enum(['fast', 'medium', 'high']).default('medium'),
+  quality: z.enum(['ultrafast', 'fast', 'medium', 'high']).default('medium'),
 });
 
 export type VideoQuality = z.infer<typeof videoQualitySchema>;

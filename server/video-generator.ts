@@ -170,6 +170,11 @@ function getFFmpegFontName(fontFamily: string): string {
 }
 
 /**
+ * Progress callback function type
+ */
+type ProgressCallback = (stage: string, progress: number) => void | Promise<void>;
+
+/**
  * Create karaoke video with synchronized lyrics using ffmpeg
  */
 export async function createKaraokeVideo(
@@ -187,7 +192,8 @@ export async function createKaraokeVideo(
     resolution?: string;
     quality?: string;
   },
-  backgroundMusicPath?: string
+  backgroundMusicPath?: string,
+  onProgress?: ProgressCallback
 ): Promise<boolean> {
   // Default style values with validation fallbacks
   const backgroundColor = (style?.backgroundColor && /^#[0-9A-Fa-f]{6}$/.test(style.backgroundColor)) 
@@ -209,7 +215,7 @@ export async function createKaraokeVideo(
   const resolution = (quality?.resolution === '720p' || quality?.resolution === '1080p') 
     ? quality.resolution 
     : '720p';
-  const qualityPreset = (quality?.quality === 'fast' || quality?.quality === 'medium' || quality?.quality === 'high') 
+  const qualityPreset = (quality?.quality === 'ultrafast' || quality?.quality === 'fast' || quality?.quality === 'medium' || quality?.quality === 'high') 
     ? quality.quality 
     : 'medium';
   
@@ -217,23 +223,33 @@ export async function createKaraokeVideo(
   const videoDimensions = resolution === '1080p' ? '1920x1080' : '1280x720';
   
   // Map quality preset to FFmpeg preset
-  const ffmpegPreset = qualityPreset === 'high' ? 'slow' : qualityPreset === 'fast' ? 'veryfast' : 'fast';
+  // ultrafast: fastest encoding, lower quality | fast: balanced | medium: good balance | high: best quality, slowest
+  const ffmpegPreset = qualityPreset === 'high' ? 'slow' : 
+                       qualityPreset === 'ultrafast' ? 'ultrafast' :
+                       qualityPreset === 'fast' ? 'veryfast' : 
+                       'fast';
   
   console.log(`Using style: bg=${backgroundColor}, text=${textColor}, size=${fontSize}, font=${fontFamily}, animation=${animationStyle}`);
   console.log(`Using quality: resolution=${resolution} (${videoDimensions}), preset=${qualityPreset} (${ffmpegPreset})`);
   
   try {
-    // Get audio duration
+    // Stage 1: Analyzing audio
+    if (onProgress) await onProgress('Analyzing audio file...', 10);
     const duration = await getAudioDuration(audioPath);
     console.log(`Audio duration: ${duration} seconds`);
 
-    // Create lyric timings
+    // Stage 2: Creating lyric timings
+    if (onProgress) await onProgress('Creating synchronized lyrics timing...', 20);
     const lyricTimings = createLyricTimings(lyrics, duration);
     console.log(`Created ${lyricTimings.length} lyric segments`);
 
-    // Convert colors to ASS format (ABGR)
+    // Stage 3: Creating subtitle file
+    if (onProgress) await onProgress('Creating subtitle file with lyrics...', 30);
+    
+    // Convert colors to ASS format (ABGR with alpha channel)
     const bgColor = formatColor(backgroundColor);
-    const primaryColor = textColor.replace('#', '').match(/.{2}/g)?.reverse().join('') || 'FFFFFF';
+    // ASS format: &HAABBGGRR where AA=alpha (00=opaque), BB=blue, GG=green, RR=red
+    const primaryColor = '00' + (textColor.replace('#', '').match(/.{2}/g)?.reverse().join('') || 'FFFFFF');
     
     // Get font name for FFmpeg
     const ffmpegFontName = getFFmpegFontName(fontFamily);
@@ -252,6 +268,8 @@ export async function createKaraokeVideo(
     );
     console.log(`Created ASS subtitle file: ${subtitlePath}`);
 
+    // Stage 4: Generating video
+    if (onProgress) await onProgress('Generating karaoke video with lyrics overlay...', 40);
     console.log('Generating video with ffmpeg...');
 
     // Generate the karaoke video first
@@ -290,9 +308,13 @@ export async function createKaraokeVideo(
         .on('start', (cmd) => {
           console.log('FFmpeg command:', cmd);
         })
-        .on('progress', (progress) => {
+        .on('progress', async (progress) => {
           if (progress.percent) {
-            console.log(`Processing: ${Math.floor(progress.percent)}%`);
+            const percent = Math.floor(progress.percent);
+            console.log(`Processing: ${percent}%`);
+            // Map FFmpeg progress (0-100) to our stage progress (40-85)
+            const mappedProgress = 40 + Math.floor(percent * 0.45);
+            if (onProgress) await onProgress(`Encoding video... ${percent}%`, mappedProgress);
           }
         })
         .on('end', () => {
@@ -309,6 +331,7 @@ export async function createKaraokeVideo(
 
     // If background music is provided, append it to the end of the video
     if (backgroundMusicPath) {
+      if (onProgress) await onProgress('Appending background music to video...', 86);
       console.log(`Appending background music to end of video: ${backgroundMusicPath}`);
       
       // Get duration of background music
@@ -360,6 +383,14 @@ export async function createKaraokeVideo(
             '-movflags', '+faststart'
           ])
           .output(outputPath)
+          .on('progress', async (progress) => {
+            if (progress.percent) {
+              const percent = Math.floor(progress.percent);
+              // Map concat progress (0-100) to our stage progress (86-98)
+              const mappedProgress = 86 + Math.floor(percent * 0.12);
+              if (onProgress) await onProgress(`Finalizing video... ${percent}%`, mappedProgress);
+            }
+          })
           .on('end', async () => {
             console.log('Videos concatenated successfully');
             // Clean up temporary files
@@ -381,12 +412,14 @@ export async function createKaraokeVideo(
     }
 
     // Clean up subtitle file
+    if (onProgress) await onProgress('Cleaning up temporary files...', 99);
     try {
       await fs.unlink(subtitlePath);
     } catch (err) {
       console.log('Could not delete subtitle file:', err);
     }
 
+    if (onProgress) await onProgress('Video created successfully!', 100);
     console.log('Video created successfully!');
     return true;
 

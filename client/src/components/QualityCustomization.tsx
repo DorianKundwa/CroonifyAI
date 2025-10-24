@@ -55,13 +55,15 @@ export function QualityCustomization({ quality, onQualityChange }: QualityCustom
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="ultrafast">Ultrafast - Quickest encoding</SelectItem>
               <SelectItem value="fast">Fast - Quick processing</SelectItem>
               <SelectItem value="medium">Medium - Balanced</SelectItem>
               <SelectItem value="high">High - Best quality</SelectItem>
             </SelectContent>
           </Select>
           <p className="text-sm text-muted-foreground">
-            {quality.quality === 'fast' && 'Fastest generation time, good quality'}
+            {quality.quality === 'ultrafast' && 'Fastest generation, lower quality - great for testing'}
+            {quality.quality === 'fast' && 'Quick generation time, good quality'}
             {quality.quality === 'medium' && 'Balanced between speed and quality'}
             {quality.quality === 'high' && 'Slower generation, highest quality'}
           </p>

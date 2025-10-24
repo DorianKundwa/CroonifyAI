@@ -419,40 +419,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
 // Background video generation
 async function generateVideoAsync(jobId: string, audioPath: string, lyrics: string, style?: any, quality?: any, backgroundMusicPath?: string) {
   try {
-    // Update to analyzing
-    await storage.updateJob(jobId, {
-      status: 'analyzing',
-      progress: 25,
-      currentStage: 'Analyzing Audio'
-    });
-
-    await sleep(1000);
-
-    // Update to syncing
-    await storage.updateJob(jobId, {
-      status: 'syncing',
-      progress: 50,
-      currentStage: 'Syncing Lyrics'
-    });
-
-    await sleep(1000);
-
-    // Update to generating
-    await storage.updateJob(jobId, {
-      status: 'generating',
-      progress: 75,
-      currentStage: 'Generating Video'
-    });
-
     // Create videos directory
     const videosDir = path.join(process.cwd(), 'videos');
     await fs.mkdir(videosDir, { recursive: true });
 
-    // Generate video
+    // Generate video with progress callback
     const videoFilename = `${jobId}_karaoke.mp4`;
     const videoPath = path.join(videosDir, videoFilename);
 
-    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style, quality, backgroundMusicPath);
+    const success = await createKaraokeVideo(
+      audioPath, 
+      lyrics, 
+      videoPath, 
+      style, 
+      quality, 
+      backgroundMusicPath,
+      async (stage: string, progress: number) => {
+        // Update job with detailed progress
+        const status = progress < 100 ? 'generating' : 'completed';
+        await storage.updateJob(jobId, {
+          status,
+          progress,
+          currentStage: stage
+        });
+      }
+    );
 
     if (success) {
       await storage.updateJob(jobId, {
@@ -474,44 +465,33 @@ async function generateVideoAsync(jobId: string, audioPath: string, lyrics: stri
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 // Background video generation for gallery videos
 async function generateVideoForGallery(videoId: number, audioPath: string, lyrics: string, style?: any, quality?: any, backgroundMusicPath?: string) {
   try {
-    // Update to processing
-    await storage.updateVideo(videoId, {
-      status: 'processing',
-      progress: 25,
-    });
-
-    await sleep(1000);
-
-    // Update to syncing
-    await storage.updateVideo(videoId, {
-      status: 'processing',
-      progress: 50,
-    });
-
-    await sleep(1000);
-
-    // Update to generating
-    await storage.updateVideo(videoId, {
-      status: 'processing',
-      progress: 75,
-    });
-
     // Create videos directory
     const videosDir = path.join(process.cwd(), 'videos');
     await fs.mkdir(videosDir, { recursive: true });
 
-    // Generate video
+    // Generate video with progress callback
     const videoFilename = `video_${videoId}_${Date.now()}.mp4`;
     const videoPath = path.join(videosDir, videoFilename);
 
-    const success = await createKaraokeVideo(audioPath, lyrics, videoPath, style, quality, backgroundMusicPath);
+    const success = await createKaraokeVideo(
+      audioPath, 
+      lyrics, 
+      videoPath, 
+      style, 
+      quality, 
+      backgroundMusicPath,
+      async (stage: string, progress: number) => {
+        // Update video with detailed progress
+        const status = progress < 100 ? 'processing' : 'completed';
+        await storage.updateVideo(videoId, {
+          status,
+          progress
+        });
+      }
+    );
 
     if (success) {
       await storage.updateVideo(videoId, {
