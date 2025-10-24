@@ -238,25 +238,19 @@ export async function createKaraokeVideo(
     // Get font name for FFmpeg
     const ffmpegFontName = getFFmpegFontName(fontFamily);
 
-    // Create subtitle file - use ASS for animations, SRT otherwise
-    const useASS = animationStyle !== 'none';
-    const subtitlePath = outputPath.replace('.mp4', useASS ? '.ass' : '.srt');
+    // Always use ASS format for better compatibility and styling control
+    const subtitlePath = outputPath.replace('.mp4', '.ass');
     
-    if (useASS) {
-      await createASSSubtitleFile(
-        lyricTimings, 
-        subtitlePath, 
-        ffmpegFontName, 
-        fontSize, 
-        primaryColor, 
-        animationStyle,
-        videoDimensions
-      );
-      console.log(`Created ASS subtitle file with ${animationStyle} animation: ${subtitlePath}`);
-    } else {
-      await createSubtitleFile(lyricTimings, subtitlePath);
-      console.log(`Created SRT subtitle file: ${subtitlePath}`);
-    }
+    await createASSSubtitleFile(
+      lyricTimings, 
+      subtitlePath, 
+      ffmpegFontName, 
+      fontSize, 
+      primaryColor, 
+      animationStyle,
+      videoDimensions
+    );
+    console.log(`Created ASS subtitle file: ${subtitlePath}`);
 
     console.log('Generating video with ffmpeg...');
 
@@ -271,10 +265,13 @@ export async function createKaraokeVideo(
         .inputOptions(['-f', 'lavfi'])
         .input(audioPath);
       
-      // Apply subtitle filter based on animation style
-      const videoFilter = useASS
-        ? `subtitles=${subtitlePath}`
-        : `subtitles=${subtitlePath}:force_style='FontName=${ffmpegFontName},FontSize=${fontSize},PrimaryColour=&H${primaryColor},OutlineColour=&H000000,Outline=2,Shadow=1,Alignment=2,MarginV=50'`;
+      // Escape subtitle path for FFmpeg by replacing backslashes with forward slashes and escaping special chars
+      const escapedSubtitlePath = subtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:');
+      
+      // Use ASS subtitle filter (styling is embedded in the ASS file)
+      const videoFilter = `subtitles=${escapedSubtitlePath}`;
+      
+      console.log('Video filter:', videoFilter);
       
       command
         .outputOptions([
