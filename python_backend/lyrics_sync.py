@@ -3,6 +3,7 @@ Lyrics synchronization module using Whisper AI
 Provides word-level timestamps for precise karaoke synchronization
 """
 import re
+import sys
 from typing import List, Dict, Tuple
 from faster_whisper import WhisperModel
 from difflib import SequenceMatcher
@@ -34,9 +35,9 @@ class LyricsSynchronizer:
             model_size: Model size - tiny, base, small, medium, large
                        base is good balance of speed and accuracy
         """
-        print(f"Loading Whisper model: {model_size}")
+        print(f"Loading Whisper model: {model_size}", file=sys.stderr)
         self.model = WhisperModel(model_size, device="cpu", compute_type="int8")
-        print("Whisper model loaded successfully")
+        print("Whisper model loaded successfully", file=sys.stderr)
     
     def transcribe_with_timestamps(self, audio_path: str) -> List[Dict]:
         """
@@ -48,7 +49,7 @@ class LyricsSynchronizer:
         Returns:
             List of word dictionaries with text, start, and end times
         """
-        print(f"Transcribing audio: {audio_path}")
+        print(f"Transcribing audio: {audio_path}", file=sys.stderr)
         
         segments, info = self.model.transcribe(
             audio_path,
@@ -56,7 +57,7 @@ class LyricsSynchronizer:
             language="en"  # Can be auto-detected or specified
         )
         
-        print(f"Detected language: {info.language} with probability {info.language_probability}")
+        print(f"Detected language: {info.language} with probability {info.language_probability}", file=sys.stderr)
         
         words = []
         for segment in segments:
@@ -68,7 +69,7 @@ class LyricsSynchronizer:
                         'end': word.end
                     })
         
-        print(f"Transcribed {len(words)} words")
+        print(f"Transcribed {len(words)} words", file=sys.stderr)
         return words
     
     def normalize_text(self, text: str) -> str:
@@ -104,7 +105,7 @@ class LyricsSynchronizer:
         
         if not transcribed_words:
             # Fallback: return lyrics with no timing
-            print("Warning: No transcribed words, using fallback timing")
+            print("Warning: No transcribed words, using fallback timing", file=sys.stderr)
             return self._fallback_timing(lyric_lines, transcribed_words)
         
         # Normalize lyrics for matching
@@ -114,7 +115,7 @@ class LyricsSynchronizer:
         transcribed_text = ' '.join([word['text'] for word in transcribed_words])
         normalized_transcription = self.normalize_text(transcribed_text)
         
-        print(f"Aligning {len(lyric_lines)} lyric lines with transcription")
+        print(f"Aligning {len(lyric_lines)} lyric lines with transcription", file=sys.stderr)
         
         # Align each lyric line
         timings = []
@@ -132,7 +133,7 @@ class LyricsSynchronizer:
                 timings.append(LyricTiming(original_line, timing[0], timing[1]))
             else:
                 # Fallback for this line
-                print(f"Warning: Could not align line {i+1}: '{original_line}'")
+                print(f"Warning: Could not align line {i+1}: '{original_line}'", file=sys.stderr)
                 # Use proportional timing as fallback
                 if transcribed_words:
                     total_duration = transcribed_words[-1]['end']
@@ -255,7 +256,7 @@ class LyricsSynchronizer:
         Returns:
             List of LyricTiming objects with precise synchronization
         """
-        print("=== Starting lyrics synchronization ===")
+        print("=== Starting lyrics synchronization ===", file=sys.stderr)
         
         # Step 1: Transcribe audio with word timestamps
         transcribed_words = self.transcribe_with_timestamps(audio_path)
@@ -263,11 +264,11 @@ class LyricsSynchronizer:
         # Step 2: Align provided lyrics with transcription
         timings = self.align_lyrics_with_transcription(lyrics_text, transcribed_words)
         
-        print(f"=== Synchronized {len(timings)} lyric lines ===")
+        print(f"=== Synchronized {len(timings)} lyric lines ===", file=sys.stderr)
         
         # Debug output
         for i, timing in enumerate(timings[:3]):  # Show first 3
-            print(f"  Line {i+1}: '{timing.text}' [{timing.start_time:.2f}s - {timing.end_time:.2f}s]")
+            print(f"  Line {i+1}: '{timing.text}' [{timing.start_time:.2f}s - {timing.end_time:.2f}s]", file=sys.stderr)
         
         return timings
 
