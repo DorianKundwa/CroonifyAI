@@ -3,21 +3,33 @@
 ## Overview
 Croonify AI is a full-stack karaoke video generator application that transforms audio files and lyrics into professional karaoke-style videos with AI-powered synchronization. The application features a React frontend with TypeScript and will use a Python FastAPI backend for video processing.
 
-**Current Status**: ✅ MVP Complete - Full-stack karaoke video generator with beautiful UI, working backend, and end-to-end functionality.
+**Current Status**: ✅ Voice-Synchronized Karaoke - Full-stack karaoke video generator with Whisper AI voice synchronization, beautiful UI, and end-to-end functionality.
 
-**Last Updated**: October 24, 2025
+**Last Updated**: October 25, 2025
 
 ## Purpose & Goals
 - **Primary Goal**: Enable users to easily create karaoke videos by uploading audio files and lyrics
 - **Key Features**: 
   - Drag-and-drop audio file uploads (MP3/WAV)
   - Lyrics input via text or file upload
-  - AI-powered lyrics-audio synchronization using Aeneas
-  - Automated video generation with moviepy
+  - **AI-powered voice synchronization using OpenAI Whisper**
+  - Word-level timestamp detection for precise lyric timing
+  - Automated video generation with FFmpeg
   - Real-time progress tracking
   - Video preview and download functionality
+  - Fallback to proportional timing when needed
 
 ## Recent Changes
+- **Oct 25, 2025**: Voice Synchronization with Whisper AI
+  - ✅ Integrated OpenAI Whisper (faster-whisper) for audio transcription
+  - ✅ Implemented word-level timestamp detection for lyrics
+  - ✅ Created Python lyrics synchronization module with fuzzy matching
+  - ✅ Built CLI interface for Node.js-Python integration
+  - ✅ Added intelligent lyrics alignment algorithm
+  - ✅ Implemented automatic fallback to proportional timing
+  - ✅ Updated video generator to use AI-synchronized timings
+  - ✅ Professional-quality karaoke with voice-matched lyrics
+  
 - **Oct 24, 2025**: Complete MVP Implementation
   - ✅ Created comprehensive schema definitions for video jobs
   - ✅ Implemented full frontend with landing page, creation workflow, and video player
@@ -45,9 +57,11 @@ Croonify AI is a full-stack karaoke video generator application that transforms 
 ### Backend Stack
 - **Framework**: Node.js with Express
 - **Video Processing**: FFmpeg (fluent-ffmpeg)
+- **AI Synchronization**: Python with OpenAI Whisper (faster-whisper)
 - **File Handling**: multer for multipart uploads
-- **Lyrics Synchronization**: Time-based distribution algorithm
+- **Lyrics Synchronization**: Whisper AI transcription with word-level timestamps
 - **Storage**: In-memory storage with file system for uploads/videos
+- **Integration**: Node.js calls Python CLI for AI-powered synchronization
 
 ### Key Pages
 1. **Home (/)**: Landing page with hero section, how it works, features showcase
@@ -110,18 +124,28 @@ VideoJob {
 ## Technical Implementation Details
 
 ### Video Generation Process
-1. **Audio Analysis**: Uses FFmpeg to probe audio duration
-2. **Lyrics Timing**: Evenly distributes lyrics lines across audio duration
-3. **Subtitle Creation**: Generates SRT subtitle file with timed lyrics (avoids command-line length limits)
-4. **Frame Generation**: Creates video using FFmpeg lavfi color filter with purple background (#6B21A8)
-5. **Text Overlay**: Uses FFmpeg subtitles filter with custom ASS/SSA styling (white text, black outline, centered)
-6. **Cleanup**: Automatically removes temporary subtitle files after processing
-7. **Output**: MP4 file with H.264 video and AAC audio codecs
+1. **Audio Analysis**: Uses FFmpeg to probe audio duration and properties
+2. **AI Transcription**: Whisper AI transcribes audio with word-level timestamps
+3. **Lyrics Alignment**: Intelligent fuzzy matching aligns user lyrics with transcription
+4. **Timing Optimization**: Creates precise start/end times for each lyric line
+5. **Subtitle Creation**: Generates ASS subtitle file with AI-synchronized timings
+6. **Frame Generation**: Creates video using FFmpeg lavfi color filter with customizable background
+7. **Text Overlay**: Uses FFmpeg subtitles filter with custom ASS styling and animations
+8. **Cleanup**: Automatically removes temporary subtitle files after processing
+9. **Output**: MP4 file with H.264 video and AAC audio codecs
+10. **Fallback**: Automatically uses proportional timing if AI synchronization fails
 
 ### Key Features Implemented
+- ✅ **Whisper AI voice synchronization** for professional-quality timing
+- ✅ Word-level timestamp detection with intelligent lyrics alignment
+- ✅ Automatic fallback to proportional timing when needed
 - ✅ Drag-and-drop file upload for audio (MP3/WAV)
 - ✅ Text input or file upload for lyrics
 - ✅ Real-time progress tracking with multi-stage visualization
+- ✅ Customizable styling (colors, fonts, animations)
+- ✅ Multiple quality and resolution options
+- ✅ Background music support
+- ✅ Video gallery with database persistence
 - ✅ Beautiful purple-themed gradient background in videos
 - ✅ Synchronized lyrics display with text shadows
 - ✅ Custom video player with controls

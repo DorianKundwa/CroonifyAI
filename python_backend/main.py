@@ -140,41 +140,37 @@ async def download_video(job_id: str):
 async def generate_video(job_id: str, audio_path: str, lyrics: str):
     """Generate karaoke video (background task)"""
     try:
-        # Update job status
+        # Update job status - Analyzing
         jobs_db[job_id]["status"] = "analyzing"
-        jobs_db[job_id]["progress"] = 25
-        jobs_db[job_id]["currentStage"] = "Analyzing Audio"
+        jobs_db[job_id]["progress"] = 10
+        jobs_db[job_id]["currentStage"] = "Analyzing Audio with AI"
         save_jobs()
         
-        await asyncio.sleep(2)  # Simulate audio analysis
-        
-        # Sync lyrics
+        # Update job status - Syncing
         jobs_db[job_id]["status"] = "syncing"
-        jobs_db[job_id]["progress"] = 50
-        jobs_db[job_id]["currentStage"] = "Syncing Lyrics"
+        jobs_db[job_id]["progress"] = 30
+        jobs_db[job_id]["currentStage"] = "Synchronizing Lyrics with Voice"
         save_jobs()
         
-        await asyncio.sleep(2)  # Simulate lyrics sync
-        
-        # Generate video
+        # Update job status - Generating
         jobs_db[job_id]["status"] = "generating"
-        jobs_db[job_id]["progress"] = 75
-        jobs_db[job_id]["currentStage"] = "Generating Video"
+        jobs_db[job_id]["progress"] = 60
+        jobs_db[job_id]["currentStage"] = "Generating Karaoke Video"
         save_jobs()
         
-        # Here we would call the actual video generation
-        # For now, create a placeholder
+        # Generate video filename
         video_filename = f"{job_id}_karaoke.mp4"
         video_path = VIDEO_DIR / video_filename
         
         # Import video generation module
         from .video_generator import create_karaoke_video
         
-        # Generate the video
+        # Generate the video with Whisper AI synchronization
         success = await create_karaoke_video(
             audio_path=audio_path,
             lyrics=lyrics,
-            output_path=str(video_path)
+            output_path=str(video_path),
+            use_whisper=True
         )
         
         if success:
@@ -189,6 +185,8 @@ async def generate_video(job_id: str, audio_path: str, lyrics: str):
         
     except Exception as e:
         print(f"Error generating video: {e}")
+        import traceback
+        traceback.print_exc()
         jobs_db[job_id]["status"] = "failed"
         jobs_db[job_id]["errorMessage"] = str(e)
         save_jobs()

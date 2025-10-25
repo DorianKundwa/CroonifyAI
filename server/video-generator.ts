@@ -26,9 +26,71 @@ async function getAudioDuration(audioPath: string): Promise<number> {
 }
 
 /**
- * Create timing information for lyrics
+ * Create timing information for lyrics using Whisper AI
  */
-function createLyricTimings(lyrics: string, duration: number): LyricTiming[] {
+async function createLyricTimingsWithWhisper(audioPath: string, lyrics: string): Promise<LyricTiming[]> {
+  try {
+    console.log('Using Whisper AI for voice synchronization...');
+    
+    // Get actual audio duration for fallback
+    const duration = await getAudioDuration(audioPath);
+    
+    // Call Python script for Whisper synchronization
+    const { spawn } = await import('child_process');
+    const pythonScript = path.join(process.cwd(), 'python_backend', 'sync_lyrics_cli.py');
+    
+    return new Promise((resolve, reject) => {
+      const python = spawn('python3', [pythonScript, audioPath, lyrics, 'base']);
+      
+      let stdout = '';
+      let stderr = '';
+      
+      python.stdout.on('data', (data) => {
+        stdout += data.toString();
+      });
+      
+      python.stderr.on('data', (data) => {
+        stderr += data.toString();
+      });
+      
+      python.on('close', (code) => {
+        if (code !== 0) {
+          console.error('Whisper synchronization failed, using fallback');
+          console.error('Error:', stderr);
+          // Fallback to even distribution with actual duration
+          resolve(createLyricTimingsFallback(lyrics, duration));
+          return;
+        }
+        
+        try {
+          const result = JSON.parse(stdout);
+          if (result.success && result.timings) {
+            console.log(`Whisper synchronized ${result.timings.length} lyric lines`);
+            resolve(result.timings);
+          } else {
+            console.error('Whisper returned error:', result.error);
+            // Fallback with actual duration
+            resolve(createLyricTimingsFallback(lyrics, duration));
+          }
+        } catch (e) {
+          console.error('Failed to parse Whisper output:', e);
+          // Fallback with actual duration
+          resolve(createLyricTimingsFallback(lyrics, duration));
+        }
+      });
+    });
+  } catch (error) {
+    console.error('Error calling Whisper:', error);
+    // Fallback to even distribution - get duration first
+    const duration = await getAudioDuration(audioPath);
+    return createLyricTimingsFallback(lyrics, duration);
+  }
+}
+
+/**
+ * Create timing information for lyrics (fallback - even distribution)
+ */
+function createLyricTimingsFallback(lyrics: string, duration: number): LyricTiming[] {
   const lines = lyrics.split('\n').filter(line => line.trim().length > 0);
   
   if (lines.length === 0) {
@@ -238,9 +300,9 @@ export async function createKaraokeVideo(
     const duration = await getAudioDuration(audioPath);
     console.log(`Audio duration: ${duration} seconds`);
 
-    // Stage 2: Creating lyric timings
-    if (onProgress) await onProgress('Creating synchronized lyrics timing...', 20);
-    const lyricTimings = createLyricTimings(lyrics, duration);
+    // Stage 2: Creating lyric timings with Whisper AI
+    if (onProgress) await onProgress('Synchronizing lyrics with voice using AI...', 20);
+    const lyricTimings = await createLyricTimingsWithWhisper(audioPath, lyrics);
     console.log(`Created ${lyricTimings.length} lyric segments`);
 
     // Stage 3: Creating subtitle file
